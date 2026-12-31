@@ -6,12 +6,15 @@ import { HistoryView } from './components/HistoryView';
 import { ScanCartView } from './components/ScanCartView';
 import { SettingsModal } from './components/SettingsModal';
 import { ShoppingListView } from './components/ShoppingListView';
+import { StartScreen } from './components/StartScreen';
 import { StickyTotalBar } from './components/StickyTotalBar';
 import { Toast } from './components/Toast';
 import { useAppState } from './state/useAppState';
+import type { AppTab } from './types/models';
 
 export function App() {
-  const { hydrated, activeTab } = useAppState();
+  const { hydrated, activeTab, setActiveTab } = useAppState();
+  const [showStartScreen, setShowStartScreen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [finishTripOpen, setFinishTripOpen] = useState(false);
 
@@ -23,11 +26,32 @@ export function App() {
     );
   }
 
+  const handleEnterApp = (tab: AppTab) => {
+    setActiveTab(tab);
+    setShowStartScreen(false);
+  };
+
+  if (showStartScreen) {
+    return (
+      <div className="app-shell">
+        <StartScreen
+          onEnterApp={handleEnterApp}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+        <Toast />
+        {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      </div>
+    );
+  }
+
   const showStickyTotal = activeTab === 'scan-cart' || activeTab === 'list';
 
   return (
     <div className="app-shell">
-      <Header onOpenSettings={() => setSettingsOpen(true)} />
+      <Header
+        onReturnHome={() => setShowStartScreen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       <main className={`app-main ${showStickyTotal ? '' : 'no-sticky-total'}`}>
         {activeTab === 'scan-cart' && (

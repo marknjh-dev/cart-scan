@@ -8,6 +8,7 @@ import {
   Keyboard,
   ScanBarcode,
   ScanText,
+  X,
   ZoomIn,
 } from 'lucide-react';
 import { decodeBarcodeFromCanvas } from '../services/barcodeScanner';
@@ -56,19 +57,25 @@ export function CameraScanner({
   const scanLoopTimerRef = useRef<number | null>(null);
   const lastBarcodeAtRef = useRef<{ code: string; at: number } | null>(null);
 
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [zoomCap, setZoomCap] = useState<ZoomCapability | null>(null);
   const [zoomVal, setZoomVal] = useState(1);
-  const [busy, setBusy] = useState(false);
+  const [processingSnap, setProcessingSnap] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
 
   // Viewfinder vertical bounds (0..1 of stage height)
   const [boxTop, setBoxTop] = useState(0.28);
   const [boxHeight, setBoxHeight] = useState(0.42);
-  const dragRef = useRef<{ edge: 'top' | 'bottom'; startY: number; initTop: number; initHeight: number } | null>(null);
+  const dragRef = useRef<{
+    edge: 'top' | 'bottom';
+    startY: number;
+    initTop: number;
+    initHeight: number;
+  } | null>(null);
 
   const stopStream = useCallback(() => {
     if (scanLoopTimerRef.current !== null) {
@@ -81,22 +88,39 @@ export function CameraScanner({
       }
       streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
     trackRef.current = null;
     setCameraReady(false);
     setTorchOn(false);
+    setTorchSupported(false);
+    setZoomCap(null);
   }, []);
 
+  const closeCamera = useCallback(() => {
+    stopStream();
+    setCameraOpen(false);
+  }, [stopStream]);
+
   useEffect(() => {
+    if (!cameraOpen) {
+      stopStream();
+      return;
+    }
+
     let cancelled = false;
 
     async function startCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setCameraError('Live camera access is unavailable in this browser or context.');
+        setCameraOpen(false);
         return;
       }
 
       try {
         setCameraError(null);
+        setStatusText(null);
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
@@ -121,7 +145,12 @@ export function CameraScanner({
             zoom?: { min?: number; max?: number; step?: number };
           };
           setTorchSupported(Boolean(caps.torch));
-          if (caps.zoom && typeof caps.zoom.max === 'number' && typeof caps.zoom.min === 'number' && caps.zoom.max > caps.zoom.min) {
+          if (
+            caps.zoom &&
+            typeof caps.zoom.max === 'number' &&
+            typeof caps.zoom.min === 'number' &&
+            caps.zoom.max > caps.zoom.min
+          ) {
             setZoomCap({
               min: caps.zoom.min,
               max: caps.zoom.max,
@@ -146,6 +175,7 @@ export function CameraScanner({
             ? 'Camera permission denied. Use Photo Fallback or Type Price instead.'
             : 'Could not open rear camera. Try Photo Fallback or Type Price.';
         setCameraError(msg);
+        setCameraOpen(false);
       }
     }
 
@@ -154,7 +184,7 @@ export function CameraScanner({
       cancelled = true;
       stopStream();
     };
-  }, [stopStream]);
+  }, [cameraOpen, stopStream]);
 
   // Compute video-relative normalized crop matching object-fit: cover
   const getVideoCropRect = useCallback((): NormalizedCropRect => {
@@ -189,9 +219,9 @@ export function CameraScanner({
     return { x, y, width, height };
   }, [boxHeight, boxTop]);
 
-  // Continuous live barcode scan loop when subMode === 'barcode'
+  // Continuous live barcode scan loop when cameraOpen && subMode === 'barcode'; auto-closes on lock
   useEffect(() => {
-    if (!cameraReady || subMode !== 'barcode') return;
+    if (!cameraOpen || !cameraReady || subMode !== 'barcode') return;
     let active = true;
 
     const tick = async () => {
@@ -205,10 +235,14 @@ export function CameraScanner({
           if (result && active) {
             const now = Date.now();
             const last = lastBarcodeAtRef.current;
-            if (!last || last.code !== result.rawValue || now - last.at > 2000) {
+            if (!last || last.code !== result.rawValue || now - last.at > 1200) {
               lastBarcodeAtRef.current = { code: result.rawValue, at: now };
               if (navigator.vibrate) navigator.vibrate(50);
+              active = false;
+              stopStream();
+              setCameraOpen(false);
               onBarcodeDetected(result);
+              return;
             }
           }
         } catch {
@@ -216,7 +250,7 @@ export function CameraScanner({
         }
       }
       if (active) {
-        scanLoopTimerRef.current = window.setTimeout(tick, 240);
+        scanLoopTimerRef.current = window.setTimeout(tick, 220);
       }
     };
 
@@ -228,7 +262,7 @@ export function CameraScanner({
         scanLoopTimerRef.current = null;
       }
     };
-  }, [cameraReady, getVideoCropRect, onBarcodeDetected, subMode]);
+  }, [cameraOpen, cameraReady, getVideoCropRect, onBarcodeDetected, stopStream, subMode]);
 
   const toggleTorch = async () => {
     const track = trackRef.current;
@@ -259,26 +293,37 @@ export function CameraScanner({
 
   const handleScanPrice = async () => {
     const video = videoRef.current;
-    if (!video || !cameraReady || busy) return;
-    setBusy(true);
-    setStatusText('Reading price tag…');
+    if (!video || !cameraReady || processingSnap) return;
+
+    let preprocessed: { ocrCanvas: HTMLCanvasElement; previewDataUrl: string };
     try {
       const crop = getVideoCropRect();
-      const { ocrCanvas, previewDataUrl } = preprocessShelfTag(video, crop);
-      const ocrResult = await ocrEngine.recognizeShelfTag(ocrCanvas);
+      preprocessed = preprocessShelfTag(video, crop);
+    } catch (err) {
+      setStatusText(err instanceof Error ? err.message : 'Frame not ready. Try again.');
+      window.setTimeout(() => setStatusText(null), 2200);
+      return;
+    }
+
+    // Always close the live camera immediately upon capture
+    stopStream();
+    setCameraOpen(false);
+    setProcessingSnap(true);
+    setStatusText(null);
+
+    try {
+      const ocrResult = await ocrEngine.recognizeShelfTag(preprocessed.ocrCanvas);
       const parsed = parseShelfTag(ocrResult, currency);
       onScanComplete({
         source: 'camera-ocr',
         parsed,
-        previewDataUrl,
+        previewDataUrl: preprocessed.previewDataUrl,
         durationMs: ocrResult.durationMs,
       });
-      setStatusText(null);
     } catch (err) {
-      setStatusText(err instanceof Error ? err.message : 'Scan failed. Try again.');
-      window.setTimeout(() => setStatusText(null), 2500);
+      setCameraError(err instanceof Error ? err.message : 'Scan failed. Try again.');
     } finally {
-      setBusy(false);
+      setProcessingSnap(false);
     }
   };
 
@@ -339,127 +384,173 @@ export function CameraScanner({
         )}
       </div>
 
-      <div
-        className="camera-stage"
-        ref={stageRef}
-        onPointerMove={handleResizePointerMove}
-        onPointerUp={handleResizePointerUp}
-        onPointerCancel={handleResizePointerUp}
-      >
-        <video ref={videoRef} playsInline muted autoPlay />
-
-        {cameraReady && !cameraError && (
-          <>
-            <div className="viewfinder-shade" style={{ top: 0, height: `${boxTop * 100}%` }} />
-            <div
-              className="viewfinder-shade"
-              style={{ top: `${(boxTop + boxHeight) * 100}%`, bottom: 0 }}
-            />
-            <div
-              className={`viewfinder-box ${subMode === 'barcode' ? 'barcode' : ''}`}
-              style={{ top: `${boxTop * 100}%`, height: `${boxHeight * 100}%` }}
-            >
-              {subMode === 'tag' && (
-                <>
-                  <div
-                    className="vf-handle top"
-                    aria-label="Drag top edge of scan box"
-                    onPointerDown={(e) => handleResizePointerDown('top', e)}
-                  >
-                    <span className="vf-handle-bar" />
-                  </div>
-                  <div
-                    className="vf-handle bottom"
-                    aria-label="Drag bottom edge of scan box"
-                    onPointerDown={(e) => handleResizePointerDown('bottom', e)}
-                  >
-                    <span className="vf-handle-bar" />
-                  </div>
-                </>
-              )}
-              {subMode === 'barcode' && <div className="viewfinder-laser" />}
-            </div>
-
-            {statusText && <div className="camera-status-pill">{statusText}</div>}
-            {!statusText && subMode === 'barcode' && (
-              <div className="camera-status-pill">Point at UPC / EAN barcode…</div>
-            )}
-          </>
-        )}
-
-        {cameraError && (
-          <div className="camera-fallback">
-            <CameraOff size={28} />
-            <p>{cameraError}</p>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-primary btn-sm" onClick={onSwitchToPhoto}>
-                <ImagePlus size={14} /> Use Photo
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onSwitchToManual}>
-                <Keyboard size={14} /> Type Price
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {!cameraError && (
-        <div className="camera-controls-bar">
-          {torchSupported && (
-            <button
-              type="button"
-              className={`btn btn-secondary btn-sm ${torchOn ? 'active' : ''}`}
-              onClick={toggleTorch}
-              aria-label={torchOn ? 'Turn flashlight off' : 'Turn flashlight on'}
-              title={torchOn ? 'Flashlight on' : 'Flashlight'}
-              style={{
-                minHeight: 40,
-                width: 42,
-                padding: 0,
-                background: torchOn ? 'var(--warning-soft)' : undefined,
-                color: torchOn ? 'var(--warning)' : undefined,
-              }}
-            >
-              {torchOn ? <Flashlight size={18} /> : <FlashlightOff size={18} />}
-            </button>
-          )}
-
-          {zoomCap && (
-            <label className="camera-zoom-wrap" aria-label="Camera zoom">
-              <ZoomIn size={14} />
-              <input
-                type="range"
-                min={zoomCap.min}
-                max={zoomCap.max}
-                step={zoomCap.step}
-                value={zoomVal}
-                onChange={(e) => void handleZoomChange(Number(e.target.value))}
-              />
-            </label>
-          )}
-
-          {subMode === 'tag' ? (
-            <button
-              id="camera-scan-price-btn"
-              type="button"
-              className="btn btn-primary camera-scan-btn"
-              disabled={!cameraReady || busy}
-              onClick={() => void handleScanPrice()}
-            >
-              {busy ? <span className="spinner" /> : <Camera size={18} />}
-              {busy ? 'Scanning…' : 'Scan Price'}
-            </button>
+      {!cameraOpen ? (
+        <div className="camera-idle-card" id="camera-idle-state">
+          {processingSnap ? (
+            <>
+              <span className="spinner" style={{ width: 22, height: 22, color: 'var(--accent)' }} />
+              <strong>Reading captured price tag…</strong>
+              <p className="muted-note">Camera closed — extracting prices offline.</p>
+            </>
+          ) : cameraError ? (
+            <>
+              <CameraOff size={26} color="var(--text-secondary)" />
+              <p className="muted-note" style={{ maxWidth: 270 }}>{cameraError}</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+                <button
+                  id="camera-start-capture-btn"
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setCameraError(null);
+                    setCameraOpen(true);
+                  }}
+                >
+                  <Camera size={15} /> Start Capture
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onSwitchToPhoto}>
+                  <ImagePlus size={14} /> Use Photo
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onSwitchToManual}>
+                  <Keyboard size={14} /> Type Price
+                </button>
+              </div>
+            </>
           ) : (
-            <button
-              type="button"
-              className="btn btn-secondary camera-scan-btn"
-              onClick={() => onSubModeChange('tag')}
-            >
-              <ScanText size={16} />
-              Switch to Price Tag
-            </button>
+            <>
+              <div className="camera-idle-icon" aria-hidden="true">
+                {subMode === 'tag' ? <Camera size={22} /> : <ScanBarcode size={22} />}
+              </div>
+              <p className="muted-note" style={{ maxWidth: 280 }}>
+                {subMode === 'tag'
+                  ? 'Camera stays off until you tap Start Capture. It closes automatically after snapping the price.'
+                  : 'Camera stays off until you tap Start Capture. It closes automatically once a barcode locks.'}
+              </p>
+              <button
+                id="camera-start-capture-btn"
+                type="button"
+                className="btn btn-primary btn-lg"
+                onClick={() => {
+                  setCameraError(null);
+                  setCameraOpen(true);
+                }}
+              >
+                {subMode === 'tag' ? <Camera size={18} /> : <ScanBarcode size={18} />}
+                Start Capture
+              </button>
+            </>
           )}
         </div>
+      ) : (
+        <>
+          <div
+            className="camera-stage"
+            ref={stageRef}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerUp}
+          >
+            <video ref={videoRef} playsInline muted autoPlay />
+
+            {cameraReady && (
+              <>
+                <div className="viewfinder-shade" style={{ top: 0, height: `${boxTop * 100}%` }} />
+                <div
+                  className="viewfinder-shade"
+                  style={{ top: `${(boxTop + boxHeight) * 100}%`, bottom: 0 }}
+                />
+                <div
+                  className={`viewfinder-box ${subMode === 'barcode' ? 'barcode' : ''}`}
+                  style={{ top: `${boxTop * 100}%`, height: `${boxHeight * 100}%` }}
+                >
+                  {subMode === 'tag' && (
+                    <>
+                      <div
+                        className="vf-handle top"
+                        aria-label="Drag top edge of scan box"
+                        onPointerDown={(e) => handleResizePointerDown('top', e)}
+                      >
+                        <span className="vf-handle-bar" />
+                      </div>
+                      <div
+                        className="vf-handle bottom"
+                        aria-label="Drag bottom edge of scan box"
+                        onPointerDown={(e) => handleResizePointerDown('bottom', e)}
+                      >
+                        <span className="vf-handle-bar" />
+                      </div>
+                    </>
+                  )}
+                  {subMode === 'barcode' && <div className="viewfinder-laser" />}
+                </div>
+
+                {statusText && <div className="camera-status-pill">{statusText}</div>}
+                {!statusText && subMode === 'barcode' && (
+                  <div className="camera-status-pill">Point at UPC / EAN barcode…</div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="camera-controls-bar">
+            {torchSupported && (
+              <button
+                type="button"
+                className={`btn btn-secondary btn-sm ${torchOn ? 'active' : ''}`}
+                onClick={toggleTorch}
+                aria-label={torchOn ? 'Turn flashlight off' : 'Turn flashlight on'}
+                title={torchOn ? 'Flashlight on' : 'Flashlight'}
+                style={{
+                  minHeight: 40,
+                  width: 42,
+                  padding: 0,
+                  background: torchOn ? 'var(--warning-soft)' : undefined,
+                  color: torchOn ? 'var(--warning)' : undefined,
+                }}
+              >
+                {torchOn ? <Flashlight size={18} /> : <FlashlightOff size={18} />}
+              </button>
+            )}
+
+            {zoomCap && (
+              <label className="camera-zoom-wrap" aria-label="Camera zoom">
+                <ZoomIn size={14} />
+                <input
+                  type="range"
+                  min={zoomCap.min}
+                  max={zoomCap.max}
+                  step={zoomCap.step}
+                  value={zoomVal}
+                  onChange={(e) => void handleZoomChange(Number(e.target.value))}
+                />
+              </label>
+            )}
+
+            {subMode === 'tag' && (
+              <button
+                id="camera-scan-price-btn"
+                type="button"
+                className="btn btn-primary camera-scan-btn"
+                disabled={!cameraReady || processingSnap}
+                onClick={() => void handleScanPrice()}
+              >
+                <Camera size={18} />
+                Scan Price
+              </button>
+            )}
+
+            <button
+              id="camera-close-btn"
+              type="button"
+              className={`btn btn-secondary ${subMode === 'barcode' ? 'camera-scan-btn' : ''}`}
+              style={{ minHeight: 44 }}
+              onClick={closeCamera}
+            >
+              <X size={16} />
+              Close Camera
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

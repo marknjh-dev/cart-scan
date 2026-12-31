@@ -1,11 +1,13 @@
 import { ChevronDown, Settings, Store as StoreIcon } from 'lucide-react';
 import { useAppState } from '../state/useAppState';
+import { BUILD_LABELS } from '../utils/buildInfo';
 
 interface HeaderProps {
+  onReturnHome: () => void;
   onOpenSettings: () => void;
 }
 
-export function Header({ onOpenSettings }: HeaderProps) {
+export function Header({ onReturnHome, onOpenSettings }: HeaderProps) {
   const { settings, stores, selectActiveStore, addStore } = useAppState();
   const logoSrc = `${import.meta.env.BASE_URL}favicon.svg`;
 
@@ -23,10 +25,20 @@ export function Header({ onOpenSettings }: HeaderProps) {
 
   return (
     <header className="app-header">
-      <div className="app-brand">
+      <button
+        id="header-home-btn"
+        type="button"
+        className="app-brand-btn"
+        onClick={onReturnHome}
+        title={`Return to Start Screen · ${BUILD_LABELS.tooltip}`}
+        aria-label={`CartScan ${BUILD_LABELS.bannerBadge} — return to Start Screen`}
+      >
         <img src={logoSrc} alt="" className="app-brand-mark" />
         <h1>CartScan</h1>
-      </div>
+        <span id="header-version-badge" className="version-badge tabular">
+          {BUILD_LABELS.bannerBadge}
+        </span>
+      </button>
 
       <div className="header-actions">
         <div className="store-pill-select-wrap">

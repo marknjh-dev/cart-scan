@@ -1,3 +1,5 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -5,8 +7,31 @@ import { VitePWA } from 'vite-plugin-pwa';
 const rawBase = process.env.VITE_BASE_PATH || '/';
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+  version: string;
+};
+
+function resolveCommitSha(): string {
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+  } catch {
+    return 'dev';
+  }
+}
+
+const buildNumber = process.env.GITHUB_RUN_NUMBER || process.env.VITE_BUILD_NUMBER || 'local';
+const commitSha = resolveCommitSha();
+const builtAt = process.env.VITE_BUILD_TIME || new Date().toISOString();
+
 export default defineConfig({
   base,
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_NUMBER__: JSON.stringify(buildNumber),
+    __COMMIT_SHA__: JSON.stringify(commitSha),
+    __BUILD_TIME__: JSON.stringify(builtAt),
+  },
   plugins: [
     react(),
     VitePWA({
