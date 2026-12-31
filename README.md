@@ -2,7 +2,7 @@
 
 Offline-first mobile Progressive Web App (PWA) for shopping lists, shelf-tag price & barcode scanning, running cart totals, and receipt archiving.
 
-**Live PWA (GitHub Pages):** `https://marknjh.github.io/cart-scan/`
+**Live PWA (GitHub Pages):** `https://marknjh-dev.github.io/cart-scan/`
 
 ## Features
 
@@ -21,7 +21,7 @@ Offline-first mobile Progressive Web App (PWA) for shopping lists, shelf-tag pri
 
 ## Install on Your Phone
 
-1. Open `https://marknjh.github.io/cart-scan/` in **Safari (iOS)** or **Chrome (Android)**.
+1. Open `https://marknjh-dev.github.io/cart-scan/` in **Safari (iOS)** or **Chrome (Android)**.
 2. **iOS:** Tap **Share** → **Add to Home Screen**.
 3. **Android:** Tap the browser menu (**⋮**) → **Install app** / **Add to Home screen**.
 4. Wait a moment on first load (or open **⚙️ → Pre-warm**) so the service worker precaches the local OCR engine for offline aisles.
