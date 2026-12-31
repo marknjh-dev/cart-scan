@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="CartScan">
+  <rect width="128" height="128" rx="28" fill="#0F766E"/>
+  <path d="M30 40h68l-8 38H38L30 40z" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M22 30h12l6 48h52" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 54h12M72 54h12M44 64h12M72 64h12" stroke="#CCFBF1" stroke-width="5" stroke-linecap="round"/>
+  <rect x="44" y="57" width="40" height="4" rx="2" fill="#FFFFFF"/>
+  <circle cx="48" cy="94" r="7" fill="#FFFFFF"/>
+  <circle cx="82" cy="94" r="7" fill="#FFFFFF"/>
+</svg>

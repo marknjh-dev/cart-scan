@@ -1,0 +1,78 @@
+:root,
+html[data-theme='light'] {
+  --bg-canvas: #f7f7f5;
+  --bg-surface: #ffffff;
+  --bg-subtle: #efefeb;
+  --bg-elevated: #ffffff;
+  --border-color: #e4e4e0;
+  --border-strong: #c9c9c2;
+
+  --text-primary: #141413;
+  --text-secondary: #5c5c56;
+  --text-muted: #7b7b74;
+  --text-inverse: #ffffff;
+
+  --accent: #0f766e;
+  --accent-hover: #0d625b;
+  --accent-soft: #e6f4f2;
+  --accent-text: #0b5d56;
+
+  --warning: #b45309;
+  --warning-bar: #f59e0b;
+  --warning-soft: #fef3c7;
+
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+
+  --success: #047857;
+  --success-soft: #d1fae5;
+
+  --shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.05);
+  --shadow-md: 0 6px 20px rgba(20, 20, 19, 0.1);
+  --shadow-lg: 0 12px 32px rgba(20, 20, 19, 0.16);
+  --overlay-bg: rgba(15, 17, 17, 0.48);
+
+  --header-h: 52px;
+  --nav-h: 60px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[data-theme='dark'] {
+  --bg-canvas: #0f1111;
+  --bg-surface: #181b1b;
+  --bg-subtle: #212626;
+  --bg-elevated: #1e2222;
+  --border-color: #2b3030;
+  --border-strong: #3d4444;
+
+  --text-primary: #f3f4f2;
+  --text-secondary: #a8afac;
+  --text-muted: #7c8581;
+  --text-inverse: #0b1413;
+
+  --accent: #14b8a6;
+  --accent-hover: #2dd4bf;
+  --accent-soft: #102e2b;
+  --accent-text: #5eead4;
+
+  --warning: #fbbf24;
+  --warning-bar: #f59e0b;
+  --warning-soft: #33270d;
+
+  --danger: #f87171;
+  --danger-soft: #381818;
+
+  --success: #34d399;
+  --success-soft: #102e22;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.52);
+  --overlay-bg: rgba(0, 0, 0, 0.65);
+}
